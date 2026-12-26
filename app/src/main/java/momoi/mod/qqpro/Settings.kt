@@ -552,7 +552,8 @@ object Settings {
      * A getter rather than an initialised val so the two objects can initialise in any order
      * (BotConfig's Prefs read [sp] too).
      */
-    val all: List<Pref<*>> get() = baseAll + momoi.mod.qqpro.bot.BotConfig.all
+    val all: List<Pref<*>> get() = baseAll + momoi.mod.qqpro.bot.BotConfig.all +
+        momoi.mod.qqpro.bot.WhitelistCleanupConfig.all
 }
 
 abstract class Pref<T>(val key: String, def: T) {

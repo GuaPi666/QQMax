@@ -290,6 +290,46 @@ object BotSessionStore {
         }
     }
 
+    /** 白名单清理：删除单个会话的内存缓存与持久化文件（兼容旧命名）。 */
+    fun clearKey(key: String): Boolean {
+        if (key.isBlank()) return false
+        synchronized(lock) { cache.remove(key) }
+        var deleted = false
+        runCatching {
+            val f = file(key)
+            deleted = f.isFile && f.delete()
+            // 旧版本曾用正则替换而非 URLEncoder 命名文件，一并清理避免残留。
+            val legacy = File(dir(), key.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".json")
+            deleted = (legacy.isFile && legacy.delete()) || deleted
+        }
+        return deleted
+    }
+
+    /** 只读取出某会话记录过的图片引用（不创建内存会话），供白名单清理收集图片。 */
+    fun picsOf(key: String): List<String> {
+        if (key.isBlank()) return emptyList()
+        val s = cache[key] ?: load(key) ?: return emptyList()
+        return synchronized(lock) {
+            val out = ArrayList<String>()
+            s.turns.forEach { t -> if (t.role == "user") out.addAll(t.pics) }
+            out.distinct()
+        }
+    }
+
+    /** 磁盘上已保存的会话 key（包含内存里尚未加载的），供启动清理枚举会话。 */
+    fun allKeys(): List<String> {
+        val out = LinkedHashSet<String>(cache.keys)
+        runCatching {
+            dir().listFiles { f -> f.isFile && f.name.endsWith(".json") }?.forEach { f ->
+                runCatching { JSONObject(f.readText()).optString("key") }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { out.add(it) }
+            }
+        }
+        return out.toList()
+    }
+
     private fun load(key: String): BotSession? {
         val f = file(key)
         if (!f.exists()) return null

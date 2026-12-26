@@ -3,6 +3,7 @@ package momoi.mod.qqpro.hook
 import com.tencent.mobileqq.msf.service.MsfService
 import momoi.anno.mixin.Mixin
 import momoi.mod.qqpro.bot.BotStarter
+import momoi.mod.qqpro.bot.WhitelistCleanup
 
 /**
  * Starts the bot when the QQ process comes up.
@@ -19,6 +20,8 @@ import momoi.mod.qqpro.bot.BotStarter
 class BotBootstrap : MsfService() {
     override fun onCreate() {
         super.onCreate()
+        // 白名单清理与 AI 机器人开关无关：每次进程启动都要递减倒计时，第 3 次自动执行。
+        WhitelistCleanup.onLaunch(this)
         BotStarter.start(this)
     }
 }

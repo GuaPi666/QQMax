@@ -108,6 +108,14 @@ object BotMemoryStore {
         total
     }
 
+    /** 白名单清理：删除单个会话的长期记忆文件（文件名为会话 key 的正则替换形式）。 */
+    fun clearKey(key: String): Boolean {
+        if (key.isBlank()) return false
+        return synchronized(lock) {
+            runCatching { file(key).let { it.isFile && it.delete() } }.getOrDefault(false)
+        }
+    }
+
     // ── markdown codec ──────────────────────────────────────────────────────────
 
     private fun parse(f: File): List<MemoryEntry> {

@@ -156,6 +156,12 @@
             android:exported="false"
             android:excludeFromRecents="true" />
 
+        <!-- 白名单清理（第 3 次启动自动清除白名单外的消息与图片） -->
+        <activity
+            android:name="momoi.mod.qqpro.bot.ui.WhitelistCleanupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
         <service
             android:name="momoi.mod.qqpro.bot.keepalive.BotService"
             android:exported="false" />

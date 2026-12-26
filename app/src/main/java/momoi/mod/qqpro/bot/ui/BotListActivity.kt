@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import momoi.mod.qqpro.StringPref
 import momoi.mod.qqpro.bot.BotConfig
 import momoi.mod.qqpro.bot.BotContacts
+import momoi.mod.qqpro.bot.WhitelistCleanupConfig
 import momoi.mod.qqpro.lib.FILL
 import momoi.mod.qqpro.lib.SwipeBackLayout
 import momoi.mod.qqpro.lib.WRAP
@@ -28,13 +29,17 @@ import momoi.mod.qqpro.lib.material.expressive.ExpressiveButtonGroup
 /**
  * 白/黑名单选择页，数据来自当前登录 QQ 的通讯录与群聊列表。
  *
- * 先选「白名单 / 黑名单」，再选「好友 / 群聊」，每一行一个开关：打开即把该 QQ 号/群号写进对应名单，
- * 关闭即移除。名单本身还是存回 BotConfig 里那四个逗号分隔的字符串，所以手填与列表选择完全互通。
+ * 默认模式：先选「白名单 / 黑名单」，再选「好友 / 群聊」，每一行一个开关：打开即把该 QQ 号/群号
+ * 写进对应名单，关闭即移除。名单存回 BotConfig 里那四个逗号分隔的字符串，手填与列表选择完全互通。
+ *
+ * 清理模式（[EXTRA_CLEANUP_MODE] = true）：只编辑 [WhitelistCleanupConfig] 的「保留白名单」，
+ * 每次开关变化都会重置「第 3 次启动自动清除」的倒计时。
  */
 class BotListActivity : Activity() {
 
     private data class Row(val id: Long, val name: String, val sub: String)
 
+    private var cleanupMode = false
     private var mode = 0      // 0 = 白名单, 1 = 黑名单
     private var type = 0      // 0 = 好友, 1 = 群聊
 
@@ -54,6 +59,7 @@ class BotListActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupMode = intent.getBooleanExtra(EXTRA_CLEANUP_MODE, false)
         window.setBackgroundDrawable(ColorDrawable(M3.surface))
 
         val scroll = LinearLayout(this).apply {
@@ -63,18 +69,18 @@ class BotListActivity : Activity() {
         }
 
         scroll.addView(TextView(this).apply {
-            text = "黑白名单"
+            text = if (cleanupMode) "保留白名单" else "黑白名单"
             Expressive.centered(this, Expressive.headlineSmall)
         })
         scroll.addView(TextView(this).apply {
-            text = "从 QQ 通讯录与群聊列表直接开关添加"
+            text = if (cleanupMode) "名单内的会话保留，其余在第 3 次启动时清除" else "从 QQ 通讯录与群聊列表直接开关添加"
             Expressive.centered(this, Expressive.bodyMedium, M3.onSurfaceVariant)
         })
 
         modeGroup = ExpressiveButtonGroup(this)
             .add("白名单", selected = mode == 0) { mode = 0; modeGroup.setSelected(0); refresh() }
             .add("黑名单", selected = mode == 1) { mode = 1; modeGroup.setSelected(1); refresh() }
-        scroll.addView(modeGroup, params(top = 12.dp))
+        if (!cleanupMode) scroll.addView(modeGroup, params(top = 12.dp))
 
         typeGroup = ExpressiveButtonGroup(this)
             .add("好友", selected = type == 0) { type = 0; typeGroup.setSelected(0); refresh() }
@@ -139,6 +145,7 @@ class BotListActivity : Activity() {
     private fun params(top: Int = 0) = LinearLayout.LayoutParams(FILL, WRAP).apply { topMargin = top }
 
     private fun prefForCurrent(): StringPref = when {
+        cleanupMode -> if (type == 0) WhitelistCleanupConfig.allowUsers else WhitelistCleanupConfig.allowGroups
         type == 0 && mode == 0 -> BotConfig.allowUsers
         type == 0 -> BotConfig.blockUsers
         mode == 0 -> BotConfig.allowGroups
@@ -146,6 +153,14 @@ class BotListActivity : Activity() {
     }
 
     private fun updateInfo() {
+        if (cleanupMode) {
+            val keepU = BotConfig.ids(WhitelistCleanupConfig.allowUsers.value).size
+            val keepG = BotConfig.ids(WhitelistCleanupConfig.allowGroups.value).size
+            infoText.text = "保留：好友 $keepU · 群 $keepG    ${WhitelistCleanupConfig.statusText()}"
+            val kind = if (type == 0) "好友" else "群聊"
+            statusText.text = "打开开关保留该${kind}；名单为空将清除全部消息与图片（每次改动重新计 3 次启动）"
+            return
+        }
         val allowU = BotConfig.ids(BotConfig.allowUsers.value).size
         val allowG = BotConfig.ids(BotConfig.allowGroups.value).size
         val blockU = BotConfig.ids(BotConfig.blockUsers.value).size
@@ -250,11 +265,22 @@ class BotListActivity : Activity() {
             val pref = prefForCurrent()
             holder.sw.setChecked(BotConfig.ids(pref.value).contains(row.id), notify = false)
             holder.sw.onChange = { on ->
-                BotConfig.setId(pref, row.id, on)
-                updateInfo()
+                val changed = if (cleanupMode) {
+                    WhitelistCleanupConfig.setId(pref, row.id, on).also {
+                        if (it) WhitelistCleanupConfig.arm()
+                    }
+                } else {
+                    BotConfig.setId(pref, row.id, on)
+                }
+                if (changed) updateInfo()
             }
         }
 
         inner class Holder(val item: M3ListItem, val sw: M3Switch) : RecyclerView.ViewHolder(item)
+    }
+
+    companion object {
+        /** 传入 true 时编辑「白名单清理」的保留名单，而非机器人的黑白名单。 */
+        const val EXTRA_CLEANUP_MODE = "whitelist_cleanup_mode"
     }
 }

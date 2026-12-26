@@ -198,6 +198,7 @@ class BotSettingsActivity : Activity() {
 
         column.addView(sectionTitle("安全", "白名单为空表示全部放行；黑名单优先"))
         column.addView(listPickerButton(), gap())
+        column.addView(cleanupButton(), gap())
         column.addView(textRow("允许的群号", "逗号分隔；与允许的用户同时存在时任一命中即可", BotConfig.allowGroups), gap())
         column.addView(textRow("允许的 QQ 号", "逗号分隔", BotConfig.allowUsers), gap())
         column.addView(textRow("屏蔽的群号", "逗号分隔", BotConfig.blockGroups), gap())
@@ -360,6 +361,17 @@ class BotSettingsActivity : Activity() {
             setOnClickListener {
                 runCatching { startActivity(Intent(this@BotSettingsActivity, BotListActivity::class.java)) }
                     .onFailure { Utils.toast(this@BotSettingsActivity, "无法打开名单：${it.message}") }
+            }
+        }
+
+    /** Open the whitelist cleanup planner (third launch auto-clear). */
+    private fun cleanupButton(): ExpressiveEdgeButton =
+        ExpressiveEdgeButton(this).apply {
+            tonal()
+            label("白名单清理（第 3 次启动生效）")
+            setOnClickListener {
+                runCatching { startActivity(Intent(this@BotSettingsActivity, WhitelistCleanupActivity::class.java)) }
+                    .onFailure { Utils.toast(this@BotSettingsActivity, "无法打开：${it.message}") }
             }
         }
 

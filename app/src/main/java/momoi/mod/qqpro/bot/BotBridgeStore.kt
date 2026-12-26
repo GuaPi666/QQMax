@@ -84,25 +84,44 @@ object BotBridgeStore {
             if (list.any { it.id == item.id }) return
             list.add(item)
             while (list.size > MAX) list.removeAt(0)
-            runCatching {
-                val arr = JSONArray()
-                list.forEach { m ->
-                    arr.put(
-                        JSONObject().apply {
-                            put("id", m.id)
-                            put("type", m.type)
-                            put("peer", m.peer)
-                            put("peerUid", m.peerUid)
-                            put("senderId", m.senderId)
-                            put("senderName", m.senderName)
-                            put("text", m.text)
-                            if (m.pics.isNotEmpty()) put("pics", JSONArray(m.pics))
-                            put("time", m.time)
-                        }
-                    )
-                }
-                file().writeText(arr.toString())
-            }.onFailure { Utils.log("bot: bridge messages save failed: $it") }
+            saveLocked()
+        }
+    }
+
+    private fun saveLocked() {
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { m ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", m.id)
+                        put("type", m.type)
+                        put("peer", m.peer)
+                        put("peerUid", m.peerUid)
+                        put("senderId", m.senderId)
+                        put("senderName", m.senderName)
+                        put("text", m.text)
+                        if (m.pics.isNotEmpty()) put("pics", JSONArray(m.pics))
+                        put("time", m.time)
+                    }
+                )
+            }
+            file().writeText(arr.toString())
+        }.onFailure { Utils.log("bot: bridge messages save failed: $it") }
+    }
+
+    /**
+     * 白名单清理：删除所有不在保留名单内的桥接消息，返回删除条数。
+     * [allowed] 参数为 (type, peer, peerUid)，type = "private" | "group"。
+     */
+    fun clearExcept(allowed: (type: String, peer: String, peerUid: String) -> Boolean): Int {
+        ensureLoaded()
+        synchronized(lock) {
+            val before = list.size
+            list.removeAll { m -> !allowed(m.type, m.peer, m.peerUid) }
+            val removed = before - list.size
+            if (removed > 0) saveLocked()
+            return removed
         }
     }
 
@@ -126,6 +145,22 @@ object BotBridgeStore {
             return list.asSequence()
                 .filter { it.type == type && (peer.isEmpty() || it.peer == peer || it.peerUid == peer) }
                 .maxOfOrNull { it.id } ?: 0L
+        }
+    }
+
+    /** 白名单清理：读取某会话消息中记录过的图片引用（不修改流水）。 */
+    fun picsFor(type: String, peer: String, peerUid: String): List<String> {
+        ensureLoaded()
+        synchronized(lock) {
+            val out = ArrayList<String>()
+            list.forEach { m ->
+                if (m.type != type) return@forEach
+                val hitPeer = peer.isNotBlank() && (m.peer == peer || m.peerUid == peer)
+                val hitUid = peerUid.isNotBlank() && (m.peerUid == peerUid || m.peer == peerUid)
+                if (!hitPeer && !hitUid) return@forEach
+                out.addAll(m.pics)
+            }
+            return out.distinct()
         }
     }
 

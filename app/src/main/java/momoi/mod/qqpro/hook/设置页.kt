@@ -515,6 +515,9 @@ class 设置页 : SettingsActivity() {
             actionCard("机器人设置", "模型 API · 回复策略 · 记忆 · 表情 · 安全 · 保活") {
                 startActivity(Intent(this@设置页, momoi.mod.qqpro.bot.ui.BotSettingsActivity::class.java))
             }
+            actionCard("白名单清理", "只保留白名单中的好友与群聊；其余消息与图片在接下来的第 3 次启动时自动清除") {
+                startActivity(Intent(this@设置页, momoi.mod.qqpro.bot.ui.WhitelistCleanupActivity::class.java))
+            }
             switch("启用机器人", "总开关；关闭后引擎与保活停止(进入机器人设置页可重新启动)", momoi.mod.qqpro.bot.BotConfig.enabled)
         },
         SettingsCategory("关于与更新", "版本更新") {
